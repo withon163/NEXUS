@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NEXSUS — AI Studio</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    
+    <style>
+        :root {
+            --bg: #07070c;
+            --panel: rgba(17, 17, 27, 0.75);
+            --accent: #2563eb;
+            --accent-glow: rgba(37, 99, 235, 0.4);
+            --text: #f3f4f6;
+            --text-muted: #9ca3af;
+            --border: rgba(255, 255, 255, 0.08);
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg); color: var(--text);
+            display: flex; height: 100vh; overflow: hidden;
+        }
+
+        /* Полноэкранные модальные окна */
+        .modal-overlay {
+            position: fixed; inset: 0; background: #040406; z-index: 1000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal-card {
+            background: var(--panel); border: 1px solid var(--border);
+            padding: 30px 24px; border-radius: 20px; text-align: center; backdrop-filter: blur(24px);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7); max-width: 400px; width: 100%;
+        }
+        .modal-card h1 { font-size: 32px; font-weight: 900; margin-bottom: 12px; letter-spacing: 2px; background: linear-gradient(135deg, #fff 0%, #60a5fa 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .modal-card p { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; line-height: 1.6; }
+        
+        .input-field {
+            width: 100%; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border);
+            padding: 14px 16px; border-radius: 12px; color: #fff; font-size: 16px; margin-bottom: 16px; outline: none; transition: 0.2s;
+        }
+        .input-field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }
+
+        .btn-prime {
+            background: var(--accent); color: #fff; border: none; padding: 14px 24px;
+            border-radius: 12px; font-weight: 600; font-size: 15px; cursor: pointer; width: 100%;
+            transition: all 0.2s ease; box-shadow: 0 4px 12px var(--accent-glow);
+        }
+        .btn-prime:hover { background: #1d4ed8; transform: translateY(-1px); }
+        .btn-prime:active { transform: translateY(1px); }
+        .btn-prime:disabled { background: #1e293b; color: #64748b; box-shadow: none; cursor:not-allowed; }
+
+        /* Окно оплаты */
+        .warning-box {
+            background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.2);
+            padding: 14px; border-radius: 12px; color: #f87171; font-size: 13px; text-align: left; margin-bottom: 20px; line-height: 1.5;
+        }
+        .username-badge { background: rgba(59, 130, 246, 0.2); color: #93c5fd; padding: 2px 8px; border-radius: 6px; font-weight: bold; }
+        .qr-placeholder { width: 160px; height: 160px; background: #fff; margin: 16px auto; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #000; font-weight: bold; font-size: 12px; }
+        
+        .btn-tg {
+            background: #229ED9; color: #fff; text-decoration: none; display: flex;
+            align-items: center; justify-content: center; padding: 12px; border-radius: 12px;
+            margin-top: 12px; font-size: 14px; font-weight: 600; transition: 0.2s;
+        }
+        .btn-tg:hover { background: #1c85b7; }
+
+        .hidden-trap { display: none !important; }
+
+        /* Шапка мобильного интерфейса */
+        .top-bar {
+            position: fixed; top: 0; left: 0; right: 0; height: 60px;
+            background: rgba(10, 10, 15, 0.7); backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border); display: flex; align-items: center;
+            padding: 0 16px; z-index: 80;
+        }
+        .burger {
+            background: transparent; border: none; cursor: pointer;
+            display: flex; flex-direction: column; gap: 5px; width: 24px;
+        }
+        .burger span { display: block; width: 100%; height: 2px; background: #fff; border-radius: 2px; transition: 0.3s; }
+        .top-bar-title { margin-left: 16px; font-size: 18px; font-weight: 800; letter-spacing: 1px; }
+
+        /* Сайдбар */
+        .sidebar {
+            width: 280px; background: #0c0c14; border-right: 1px solid var(--border);
+            padding: 80px 16px 20px; position: fixed; top: 0; left: 0; bottom: 0;
+            transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 90;
+            display: flex; flex-direction: column; overflow-y: auto;
+        }
+        body.sidebar-open .sidebar { transform: translateX(0); }
+        .sidebar h3 { font-size: 11px; text-transform: uppercase; color: #4b5563; margin: 15px 0 8px 8px; letter-spacing: 1px; }
+
+        .ai-btn {
+            width: 100%; background: transparent; border: none; border-left: 3px solid transparent;
+            color: var(--text-muted); padding: 12px 14px; text-align: left; border-radius: 8px;
+            cursor: pointer; font-size: 14px; margin-bottom: 4px; transition: 0.2s; font-weight: 500;
+        }
+        .ai-btn:hover { background: rgba(255,255,255,0.03); color: #fff; }
+        .ai-btn.active { border-left-color: var(--accent); background: rgba(37, 99, 235, 0.12); color: #fff; font-weight: 600; }
+        
+        .sidebar-divider { height: 1px; background: var(--border); margin: 16px 0; }
+        .gallery-menu-btn { width: 100%; background: transparent; border: 1px dashed rgba(59, 130, 246, 0.3); color: #60a5fa; padding: 12px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600; text-align: center; transition: 0.2s; }
+        .gallery-menu-btn:hover { background: rgba(37, 99, 235, 0.05); }
+
+        /* Задний фон-затемнение для закрытия сайдбара */
+        .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 85; display: none; backdrop-filter: blur(4px); }
+        body.sidebar-open .sidebar-overlay { display: block; }
+
+        /* Главный контент */
+        .main { flex: 1; padding: 80px 16px 20px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; width: 100%; }
+        .wrap { max-width: 600px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+        .view-content { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+
+        /* Контейнер ввода */
+        .input-box { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; backdrop-filter: blur(10px); }
+        textarea { width: 100%; height: 80px; background: transparent; border: none; color: #fff; resize: none; font-size: 15px; outline: none; font-family: inherit; line-height: 1.5; }
+        .row { display: flex; justify-content: flex-end; margin-top: 8px; }
+        
+        /* Монитор выдачи */
+        .image-monitor { background: rgba(4, 4, 6, 0.7); border: 1px solid var(--border); border-radius: 16px; min-height: 320px; display: flex; justify-content: center; align-items: center; position: relative; overflow: hidden; }
+        .image-monitor img { width: 100%; height: auto; max-height: 500px; object-fit: contain; display: none; border-radius: 12px; }
+        
+        /* Контекстные кнопки на картинке */
+        .three-dots-trigger { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; background: rgba(10,10,15,0.85); border: 1px solid var(--border); border-radius: 50%; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; z-index: 10; }
+        .three-dots-trigger span { width: 4px; height: 4px; background: #fff; border-radius: 50%; }
+        .dots-menu { position: absolute; top: 56px; right: 12px; background: #11111b; border: 1px solid var(--border); border-radius: 12px; padding: 6px; display: none; flex-direction: column; z-index: 20; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .dots-menu button { background: transparent; border: none; color: #fff; padding: 12px 16px; text-align: left; font-size: 14px; cursor: pointer; white-space: nowrap; }
+        .dots-menu button:hover { background: rgba(37, 99, 235, 0.15); }
+
+        .spinner { display: none; width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.03); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Галерея */
+        .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; width: 100%; }
+        .gallery-item { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #111; border: 1px solid var(--border); }
+        .gallery-item img { width: 100%; height: 100%; object-fit: cover; }
+    </style>
+</head>
+<body>
+
+    <input type="text" id="robot_trap_field" class="hidden-trap">
+
+    <div class="modal-overlay" id="authOverlay" style="display:none;">
+        <div class="modal-card">
+            <h1>NEXSUS</h1>
+            <p>Добро пожаловать в интеллектуальную студию генерации. Войдите через аккаунт Google, чтобы продолжить работу.</p>
+            <button class="btn-prime" id="authBtn" onclick="loginWithGoogle()">Войти через Google</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="usernameOverlay" style="display:none;">
+        <div class="modal-card">
+            <h1>Профиль NEXSUS</h1>
+            <p>Придумайте уникальное имя пользователя для регистрации вашей копии приложения.</p>
+            <input type="text" id="newUsernameInput" class="input-field" placeholder="Пример: nexsus_gamer">
+            <button class="btn-prime" onclick="submitUsername()">Сохранить профиль</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="paymentOverlay" style="display:none;">
+        <div class="modal-card">
+            <h1 style="color:var(--danger)">Лимит истек</h1>
+            <p>Срок действия 3-дневного ознакомительного периода в системе <strong>NEXSUS</strong> завершен.</p>
+            
+            <div class="warning-box">
+                Ваш ID аккаунта: <span class="username-badge" id="payUserBadge">@...</span><br><br>
+                <strong>Важно:</strong> При переводе обязательно укажите этот юзернейм в комментарии к платежу для автоматического продления.
+            </div>
+
+            <h3 style="margin-bottom:12px;">Стоимость подписки: 15 рублей</h3>
+            <div class="qr-placeholder">[ МЕСТО ДЛЯ QR-КОДА ]</div>
+
+            <a href="https://t.me/GOLDINCK" target="_blank" class="btn-tg">💬 Написать администратору (@GOLDINCK)</a>
+        </div>
+    </div>
+
+    <div class="top-bar">
+        <button class="burger" onclick="toggleSidebar()">
+            <span></span><span></span><span></span>
+        </button>
+        <div class="top-bar-title" id="barTitle">NEXSUS AI</div>
+    </div>
+
+    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <div class="sidebar">
+        <h3>Доступные Студии</h3>
+        <button class="ai-btn active" onclick="setView('generator'); setModel('alisa_ai', this)">Алиса ai</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('pix_art', this)">Pix art</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('sdlkisk', this)">СДЛКИСК</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('dalle3', this)">DALL-E3</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('nano_banano2', this)">NANO BANANO2</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('turbo_ai', this)">Turbo AI</button>
+        <button class="ai-btn" onclick="setView('generator'); setModel('gptimage_ai', this)">GPT Image</button>
+        
+        <div class="sidebar-divider"></div>
+        <button class="gallery-menu-btn" onclick="setView('gallery')">🖼️ Моя Галерея</button>
+    </div>
+
+    <div class="main">
+        <div class="wrap">
+            
+            <div id="generatorView" class="view-content">
+                <h2 id="title" style="font-size:22px; font-weight:700; margin-bottom:4px;">Алиса ai</h2>
+                <div class="input-box">
+                    <textarea id="prompt" placeholder="Опишите, что должна воссоздать нейросеть..."></textarea>
+                    <div class="row">
+                        <button class="btn-prime" id="genBtn" style="width:auto; padding:10px 20px;" onclick="startGeneration()">Создать изображение</button>
+                    </div>
+                </div>
+                <div class="image-monitor">
+                    <div id="status" style="color:var(--text-muted); font-size:14px;">Ожидание запроса...</div>
+                    <div class="spinner" id="spinner"></div>
+                    <img id="output" src="" alt="Результат нейросети">
+                    
+                    <div class="three-dots-trigger" id="dotsTrigger" onclick="toggleDotsMenu(event)">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <div class="dots-menu" id="dotsMenu">
+                        <button onclick="saveToDevice()">Скачать на устройство</button>
+                        <button onclick="saveToAppGallery()">Сохранить в галерею сайта</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="galleryView" class="view-content" style="display:none;">
+                <h2 style="font-size:22px; font-weight:700; margin-bottom:8px;">Ваш архив картинок</h2>
+                <div class="gallery-grid" id="galleryGrid"></div>
+            </div>
+
+        </div>
+    </div>
+
+<script>
+    // Твоя конфигурация Firebase Realtime DB
+    const firebaseConfig = {
+        apiKey: "AIzaSyDdxdFAftxiMCSNfCwZX-IL",
+        authDomain: "nexsus-5f5de.firebaseapp.com",
+        projectId: "nexsus-5f5de",
+        storageBucket: "nexsus-5f5de.appspot.com",
+        messagingSenderId: "288461130951",
+        appId: "1:288461130951:web:8076cb4641",
+        measurementId: "G-NJV9Z5J3V0",
+        databaseURL: "https://nexsus-5f5de-default-rtdb.firebaseio.com/"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const rdb = firebase.database();
+
+    let currentUser = null;
+    let userRequestsCount = 0;
+    let isUnlimited = false;
+    let pageLoadTime = Date.now();
+    let currentModel = 'alisa_ai';
+
+    // Слушатель изменения состояния авторизации
+    auth.onAuthStateChanged((user) => {
+        const authOverlay = document.getElementById('authOverlay');
+        const authBtn = document.getElementById('authBtn');
+        
+        if (user) {
+            currentUser = user;
+            authOverlay.style.display = 'none';
+            authBtn.disabled = false;
+            authBtn.innerText = "Войти через Google";
+            
+            if(user.email === "artemkaarn332@gmail.com") {
+                isUnlimited = true;
+            }
+
+            rdb.ref('users/' + user.uid).once('value').then((snapshot) => {
+                const userData = snapshot.val();
+                if (!userData || !userData.username) {
+                    document.getElementById('usernameOverlay').style.display = 'flex';
+                } else {
+                    document.getElementById('usernameOverlay').style.display = 'none';
+                    checkAccessAndLimits(userData);
+                }
+            }).catch(e => console.error("Ошибка чтения БД:", e));
+        } else {
+            currentUser = null;
+            authOverlay.style.display = 'flex';
+            document.getElementById('usernameOverlay').style.display = 'none';
+            document.getElementById('paymentOverlay').style.display = 'none';
+        }
+    });
+
+    // Мобильно-устойчивый метод авторизации
+    async function loginWithGoogle() {
+        const btn = document.getElementById('authBtn');
+        btn.disabled = true;
+        btn.innerText = "Авторизация...";
+        
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        try {
+            // Сначала пробуем всплывающее окно
+            await auth.signInWithPopup(provider);
+        } catch (error) {
+            console.log("Popup заблокирован или вызвал сбой, используем резервный метод...");
+            try {
+                // Если сбой или мы в Pydroid/встроенном браузере, используем редирект
+                await auth.signInWithRedirect(provider);
+            } catch (err2) {
+                btn.disabled = false;
+                btn.innerText = "Повторить вход";
+                alert("Ошибка авторизации. Откройте сайт в обычном Chrome или Яндекс.Браузере!");
+            }
+        }
+    }
+
+    // Обработка результатов редиректа при возвращении на страницу
+    auth.getRedirectResult().then((result) => {
+        if (result && result.user) console.log("Успешный вход после редиректа");
+    }).catch((error) => {
+        console.error("Ошибка обработки редиректа:", error.message);
+    });
+
+    async function submitUsername() {
+        const username = document.getElementById('newUsernameInput').value.trim().replace('@', '');
+        if(username.length < 3) return alert("Имя слишком короткое (минимум 3 символа)!");
+
+        rdb.ref('users').orderByChild('username').equalTo(username).once('value', async (snapshot) => {
+            if(snapshot.exists()) {
+                return alert("Это имя пользователя уже занято другим хакером!");
+            }
+
+            const userData = {
+                username: username,
+                email: currentUser.email,
+                createdAt: Date.now(),
+                isPaid: false,
+                count: 0
+            };
+
+            await rdb.ref('users/' + currentUser.uid).set(userData);
+            document.getElementById('usernameOverlay').style.display = 'none';
+            checkAccessAndLimits(userData);
+        });
+    }
+
+    function checkAccessAndLimits(userData) {
+        if (isUnlimited) return;
+        if (userData.isPaid === true) return;
+
+        if (userData.createdAt) {
+            const createdTime = userData.createdAt;
+            const currentTime = Date.now();
+            const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+
+            if (currentTime - createdTime > threeDaysMs) {
+                document.getElementById('payUserBadge').innerText = '@' + userData.username;
+                document.getElementById('paymentOverlay').style.display = 'flex';
+                return;
+            }
+        }
+
+        userRequestsCount = userData.count || 0;
+        if (userRequestsCount >= 3) {
+            document.getElementById('genBtn').disabled = true;
+            document.getElementById('prompt').placeholder = "Лимит бесплатных тестов (3 генерации) исчерпан.";
+        }
+    }
+
+    async function startGeneration() {
+        if (document.getElementById('robot_trap_field').value !== "" || Date.now() - pageLoadTime < 1000) {
+            return alert("Доступ заблокирован антибот-системой.");
+        }
+        if (!isUnlimited && userRequestsCount >= 3) return alert("Достигнут лимит запросов!");
+
+        const rawText = document.getElementById('prompt').value.trim();
+        if(!rawText) return alert("Напишите промпт для нейросети!");
+
+        const btn = document.getElementById('genBtn');
+        const spinner = document.getElementById('genBtn');
+        const spinner = document.getElementById('spinner');
+        const status = document.getElementById('status');
+        const img = document.getElementById('output');
+
+        btn.disabled = true;
+        spinner.style.display = 'block';
+        status.style.display = 'none';
+        img.style.display = 'none';
+        document.getElementById('dotsTrigger').style.display = 'none';
+
+        const seed = Math.floor(Math.random() * 999999);
+        const finalUrl = `https://image.pollinations.ai/p/${encodeURIComponent(rawText)}?width=1024&height=1024&seed=${seed}&nofeed=true`;
+
+        img.src = finalUrl;
+        img.onload = async () => {
+            img.style.display = 'block';
+            spinner.style.display = 'none';
+            document.getElementById('dotsTrigger').style.display = 'flex';
+            btn.disabled = false;
+
+            if (!isUnlimited) {
+                userRequestsCount++;
+                await rdb.ref('users/' + currentUser.uid).update({ count: userRequestsCount });
+                if(userRequestsCount >= 3) btn.disabled = true;
+            }
+        };
+        img.onerror = () => {
+            spinner.style.display = 'none';
+            status.style.display = 'block';
+            status.innerText = "Ошибка генерации. Попробуйте другой промпт.";
+            btn.disabled = false;
+        };
+    }
+
+    function setView(viewName) {
+        document.getElementById('generatorView').style.display = viewName === 'generator' ? 'flex' : 'none';
+        document.getElementById('galleryView').style.display = viewName === 'gallery' ? 'flex' : 'none';
+        if(viewName === 'gallery') loadAppGallery();
+        document.body.classList.remove('sidebar-open');
+    }
+
+    function setModel(key, el) {
+        currentModel = key;
+        document.getElementById('title').innerText = el.innerText;
+        document.getElementById('barTitle').innerText = "NEXSUS: " + el.innerText;
+        document.querySelectorAll('.ai-btn').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    function toggleSidebar() { document.body.classList.toggle('sidebar-open'); }
+    function toggleDotsMenu(e) { e.stopPropagation(); const m = document.getElementById('dotsMenu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; }
+    document.addEventListener('click', () => document.getElementById('dotsMenu').style.display = 'none');
+
+    async function saveToDevice() {
+        const url = document.getElementById('output').src;
+        if(!url) return;
+        window.open(url, '_blank');
+    }
+
+    async function saveToAppGallery() {
+        const url = document.getElementById('output').src;
+        if(!url || !currentUser) return;
+        await rdb.ref('users/' + currentUser.uid + '/gallery').push({ url: url, timestamp: Date.now() });
+        alert("Изображение добавлено в твою личную библиотеку!");
+    }
+
+    async function loadAppGallery() {
+        const grid = document.getElementById('galleryGrid'); grid.innerHTML = "";
+        rdb.ref('users/' + currentUser.uid + '/gallery').once('value', (snapshot) => {
+            if(!snapshot.exists()) { grid.innerHTML = "<div style='color:var(--text-muted); font-size:14px; padding:8px;'>Тут пока нет сохраненных картинок.</div>"; return; }
+            snapshot.forEach(childSnapshot => {
+                grid.innerHTML += `<div class="gallery-item"><img src="${childSnapshot.val().url}" loading="lazy"></div>`;
+            });
+        });
+    }
+</script>
+</body>
+</html>
